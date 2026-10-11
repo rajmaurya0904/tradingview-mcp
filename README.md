@@ -1,121 +1,65 @@
 # TradingView MCP Bridge
 
-Personal AI assistant for your TradingView Desktop charts. Connects Claude Code to your locally running TradingView app via Chrome DevTools Protocol for AI-assisted chart analysis, Pine Script development, and workflow automation.
+**Gives Claude Code eyes and hands on your own TradingView Desktop chart — 78 MCP tools (and a `tv` CLI) over the Chrome DevTools Protocol, all on localhost.**
 
-> [!WARNING]
-> **This tool is not affiliated with, endorsed by, or associated with TradingView Inc.** It interacts with your locally running TradingView Desktop application via Chrome DevTools Protocol. Review the [Disclaimer](#disclaimer) before use.
+Describing a chart to an AI is the slow part: you screenshot it, type out the levels your Pine indicator drew, paste the compile error, repeat. This bridge removes that loop. Claude reads the real chart state — symbol, timeframe, indicator values, `line.new()` levels, `label.new()` text, `table.new()` rows — and can change symbols, draw, inject and compile Pine Script, step through replay bars and screenshot the result. Nothing leaves your machine.
 
 > [!IMPORTANT]
-> **Requires a valid TradingView subscription.** This tool does not bypass or circumvent any TradingView paywall or access control. It reads from and controls the TradingView Desktop app already running on your machine.
+> **Not affiliated with, endorsed by, or associated with TradingView Inc.** It drives the TradingView Desktop app already running on your machine, needs a valid TradingView subscription, bypasses no paywall, and transmits no data anywhere. It also leans on undocumented internal TradingView APIs, which can break in any update — pin your Desktop version if stability matters. Read the [Disclaimer](#disclaimer) before use.
 
-> [!NOTE]
-> **All data processing occurs locally on your machine.** No TradingView data is transmitted, stored, or redistributed externally by this tool.
+## Real output
 
-> [!CAUTION]
-> This tool accesses undocumented internal TradingView APIs via the Electron debug interface. These can change or break without notice in any TradingView update. Pin your TradingView Desktop version if stability matters to you.
+Static Pine analysis runs without TradingView open, so this one you can reproduce right after `npm install`:
 
-## How It Works (and why it's safe to run)
+```
+$ tv pine analyze --file session-levels.pine
+{
+  "success": true,
+  "issue_count": 2,
+  "diagnostics": [
+    {
+      "line": 4,
+      "column": 1,
+      "message": "array.set(levels, 3) — index 3 out of bounds (array size is 3)",
+      "severity": "error"
+    },
+    {
+      "line": 6,
+      "column": 1,
+      "message": "strategy.entry/close used but no strategy() declaration found — did you mean to use indicator()?",
+      "severity": "error"
+    }
+  ]
+}
+```
 
-This tool does not connect to TradingView's servers, modify any TradingView files, or intercept any network traffic. It communicates exclusively with your locally running TradingView Desktop instance via Chrome DevTools Protocol (CDP) — a standard debugging interface built into all Chromium/Electron applications by Google, including VS Code, Slack, and Discord.
+Every command prints JSON, so it pipes: `tv stream quote | jq '.close'`.
 
-The debug port is disabled by default and must be explicitly enabled by you using a standard Chromium flag (`--remote-debugging-port=9222`). Nothing happens without that deliberate step.
+With TradingView running, the same capabilities arrive as MCP tools and you just ask. "What levels are showing?" becomes `data_get_pine_lines` → `data_get_pine_labels`; "give me a full analysis" chains quote, study values, Pine lines, labels, tables, an OHLCV summary and a screenshot — about 5–10KB of context instead of 80KB, because every tool returns compact output by default.
 
-## What This Tool Does Not Do
+## Install
 
-- Connect to TradingView's servers or APIs
-- Store, transmit, or redistribute any market data
-- Work without a valid TradingView subscription and installed Desktop app
-- Bypass any TradingView paywall or access restriction
-- Execute real trades (chart interaction only)
-- Work if TradingView changes their internal Electron structure
-
-## Research Context
-
-This project explores an open research question: **how can LLM-based agents interact with professional trading interfaces to support human decision-making?**
-
-Specifically it investigates:
-
-- How structured tool APIs (MCP) can bridge LLMs and stateful desktop financial applications
-- What latency, context, and reliability constraints emerge when an agent operates on live chart data
-- How agents handle ambiguous financial UI state (e.g. interpreting Pine Script output, reading indicator tables)
-- Whether natural language is an effective interface for chart navigation and Pine Script development
-- The failure modes of LLM agents operating in real-time data environments
-
-This is not a trading bot. It is an interface layer that makes a trading application legible to an LLM agent, allowing researchers and developers to study human-AI collaboration in financial workflows.
-
-See [RESEARCH.md](RESEARCH.md) for open questions, findings, and related work.
-
-## Prerequisites
-
-- **TradingView Desktop app** (paid subscription required for real-time data)
-- **Node.js 18+**
-- **Claude Code** with MCP support (for MCP tools) or any terminal (for CLI)
-- **macOS, Windows, or Linux**
-
-## What It Does
-
-Gives your AI assistant eyes and hands on your own chart:
-
-- **Pine Script development** — write, inject, compile, debug, and iterate on scripts with AI assistance
-- **Chart navigation** — change symbols, timeframes, zoom to dates, add/remove indicators
-- **Visual analysis** — read your chart's indicator values, price levels, and annotations
-- **Draw on charts** — trend lines, horizontal lines, rectangles, text annotations
-- **Manage alerts** — create, list, and delete price alerts
-- **Replay practice** — step through historical bars, practice entries/exits
-- **Screenshots** — capture chart state for AI visual analysis
-- **Multi-pane layouts** — set up 2x2, 3x1, etc. grids with different symbols per pane
-- **Monitor your chart** — stream JSONL from your locally running chart for local monitoring scripts
-- **CLI access** — every MCP tool is also a `tv` CLI command, pipe-friendly with JSON output
-- **Launch TradingView** — auto-detect and launch with debug mode from any platform
-
-## Install with Claude Code
-
-Paste this into Claude Code and it will handle the rest:
-
-> Install the TradingView MCP server. Clone https://github.com/tradesdontlie/tradingview-mcp.git, run npm install, add it to my MCP config at ~/.claude/.mcp.json, and launch TradingView with the debug port. Then verify the connection with tv_health_check.
-
-Or follow the manual steps below.
-
-## Quick Start
-
-### 1. Install
+Prerequisites: **TradingView Desktop** with a paid subscription, **Node.js 18+**, and Claude Code (for the MCP tools) or any terminal (for the CLI). Mac, Windows and Linux.
 
 ```bash
-git clone https://github.com/tradesdontlie/tradingview-mcp.git
+git clone https://github.com/rajmaurya0904/tradingview-mcp.git
 cd tradingview-mcp
 npm install
+npm link            # optional: puts `tv` on your PATH
 ```
 
-### 2. Launch TradingView with CDP
+**1. Launch TradingView with the debug port.** CDP must be enabled on port 9222 — it is off by default and only you can turn it on.
 
-TradingView Desktop must be running with Chrome DevTools Protocol enabled on port 9222.
-
-**Mac:**
 ```bash
-./scripts/launch_tv_debug_mac.sh
+./scripts/launch_tv_debug_mac.sh        # Mac
+start.bat                               # Windows (runs launch-tv.ps1)
+./scripts/launch_tv_debug_linux.sh      # Linux
+/path/to/TradingView --remote-debugging-port=9222   # manual, any platform
 ```
 
-**Windows:**
-```bash
-scripts\launch_tv_debug.bat
-```
+On Windows the Store build is a UWP app, so plain CDP is blocked until a loopback exemption exists. `launch-tv.ps1` (what `start.bat` runs) adds the exemption, restarts TradingView in your user session and attaches the debug port. There is also the `tv_launch` MCP tool, which auto-detects your install: *"Use tv_launch to start TradingView in debug mode"*.
 
-**Linux:**
-```bash
-./scripts/launch_tv_debug_linux.sh
-```
-
-**Or launch manually on any platform:**
-```bash
-/path/to/TradingView --remote-debugging-port=9222
-```
-
-**Or use the MCP tool** (auto-detects your install):
-> "Use tv_launch to start TradingView in debug mode"
-
-### 3. Add to Claude Code
-
-Add to your Claude Code MCP config (`~/.claude/.mcp.json` or project `.mcp.json`):
+**2. Register the MCP server** in `~/.claude/.mcp.json` or a project `.mcp.json`:
 
 ```json
 {
@@ -128,39 +72,34 @@ Add to your Claude Code MCP config (`~/.claude/.mcp.json` or project `.mcp.json`
 }
 ```
 
-Replace `/path/to/tradingview-mcp` with your actual path.
+**3. Verify.** Ask Claude *"Use tv_health_check to verify TradingView is connected"*, or run `tv status`.
 
-### 4. Verify
+If auto-detection cannot find the app, the install usually lives at one of these; the flag that matters is `--remote-debugging-port=9222`.
 
-Ask Claude: *"Use tv_health_check to verify TradingView is connected"*
+| Platform | Common locations |
+|----------|-----------------|
+| **Mac** | `/Applications/TradingView.app/Contents/MacOS/TradingView` |
+| **Windows** | `%LOCALAPPDATA%\TradingView\TradingView.exe`, `%PROGRAMFILES%\WindowsApps\TradingView*\TradingView.exe` |
+| **Linux** | `/opt/TradingView/tradingview`, `~/.local/share/TradingView/TradingView`, `/snap/tradingview/current/tradingview` |
 
-## CLI
+## Usage
 
-Every MCP tool is also accessible as a `tv` CLI command. All output is JSON for piping with `jq`.
-
-```bash
-# Install globally (optional)
-npm link
-
-# Or run directly
-node src/cli/index.js <command>
-```
-
-### Quick Examples
+Every MCP tool is also a `tv` subcommand (28 commands, 69 subcommands), and all output is JSON.
 
 ```bash
-tv status                          # check connection
+tv status                          # check the CDP connection
 tv quote                           # current price
 tv symbol AAPL                     # change symbol
-tv ohlcv --summary                 # price summary
-tv screenshot -r chart             # capture chart
-tv pine compile                    # compile Pine Script
+tv ohlcv --summary                 # compact price stats instead of every bar
+tv values                          # current indicator values
+tv screenshot -r chart             # capture the chart region
+tv pine compile                    # find the compile button, compile, report errors
 tv pane layout 2x2                 # 4-chart grid
-tv pane symbol 1 ES1!              # set pane symbol
-tv stream quote | jq '.close'      # monitor price changes
+tv pane symbol 1 ES1!              # set the symbol on pane 1
+tv stream quote | jq '.close'      # JSONL tick monitoring
 ```
 
-### All Commands
+Full surface:
 
 ```
 tv status / launch / state / symbol / timeframe / type / info / search
@@ -180,27 +119,21 @@ tv ui click/keyboard/hover/scroll/find/eval/type/panel/fullscreen/mouse
 tv screenshot / discover / ui-state / range / scroll
 ```
 
-## Streaming
-
-The `tv stream` commands poll your locally running TradingView Desktop instance at regular intervals via Chrome DevTools Protocol on localhost.
-
-No connection is made to TradingView's servers. All data stays on your machine.
-
-> [!WARNING]
-> Programmatic consumption of TradingView data may conflict with their Terms of Use regardless of the data source. You are solely responsible for ensuring your usage complies.
+`tv stream *` polls your local chart over CDP and emits JSONL, deduplicated — useful for a local monitoring script:
 
 ```bash
-tv stream quote                          # price tick monitoring
 tv stream bars                           # bar-by-bar updates
-tv stream values                         # indicator value monitoring
-tv stream lines --filter "NY Levels"     # price level monitoring
-tv stream tables --filter Profiler       # table data monitoring
-tv stream all                            # all panes at once (multi-symbol)
+tv stream lines --filter "NY Levels"     # one indicator's price levels
+tv stream tables --filter Profiler       # table data only
+tv stream all                            # every pane at once
 ```
 
-## How Claude Knows Which Tool to Use
+> [!WARNING]
+> Programmatic consumption of TradingView data may conflict with their Terms of Use regardless of where the data comes from. That is on you to check.
 
-Claude reads [`CLAUDE.md`](CLAUDE.md) automatically when working in this project. It contains a complete decision tree:
+### What to say to Claude
+
+Claude reads [`CLAUDE.md`](CLAUDE.md) automatically in this project; it holds the full decision tree. The short version:
 
 | You say... | Claude uses... |
 |------------|---------------|
@@ -213,182 +146,103 @@ Claude reads [`CLAUDE.md`](CLAUDE.md) automatically when working in this project
 | "Start replay at March 1st" | `replay_start` → `replay_step` → `replay_trade` |
 | "Set up a 4-chart grid" | `pane_set_layout` → `pane_set_symbol` for each pane |
 | "Draw a level at 24500" | `draw_shape` (horizontal_line) |
-| "Take a screenshot" | `capture_screenshot` |
 
-## Tool Reference (78 MCP tools)
+Five skills in `skills/` package the common workflows: chart analysis, multi-symbol scan, Pine development, replay practice, strategy report.
 
-### Chart Reading
+## How it works
 
-| Tool | When to use | Output size |
-|------|------------|-------------|
-| `chart_get_state` | First call — get symbol, timeframe, all indicator names + IDs | ~500B |
-| `data_get_study_values` | Read current RSI, MACD, BB, EMA values from all indicators | ~500B |
-| `quote_get` | Get latest price, OHLC, volume | ~200B |
-| `data_get_ohlcv` | Get price bars. **Use `summary: true`** for compact stats | 500B (summary) / 8KB (100 bars) |
+```
+Claude Code  ←→  MCP Server (stdio)  ←→  CDP (port 9222)  ←→  TradingView Desktop (Electron)
+```
 
-### Custom Indicator Data (Pine Drawings)
+It never connects to TradingView's servers, modifies no TradingView files and intercepts no network traffic. It talks only to the Desktop app on your machine over the Chrome DevTools Protocol — the standard debugging interface Google builds into every Chromium/Electron app, including VS Code, Slack and Discord. The port is disabled until you pass `--remote-debugging-port=9222` yourself, so nothing happens without that deliberate step.
 
-Read `line.new()`, `label.new()`, `table.new()`, `box.new()` output from any visible Pine indicator.
+- **Transport**: MCP over stdio, 78 tools, plus the `tv` CLI.
+- **Streaming**: poll-and-diff loop with deduplication, JSONL to stdout.
+- **Dependencies**: two — `@modelcontextprotocol/sdk` and `chrome-remote-interface`.
+- **Context discipline**: Pine lines come back as deduplicated price levels rather than line objects; labels are capped at 50 per study (text + price); tables arrive as pre-formatted row strings; boxes as `{high, low}` pairs; encoded indicator-input blobs are filtered out. Pass `verbose: true` on any Pine tool for the raw data with ids and colours, and `study_filter: "Profiler"` to target one indicator instead of scanning all of them.
 
-| Tool | When to use | Output size |
-|------|------------|-------------|
-| `data_get_pine_lines` | Read horizontal price levels (support/resistance, session levels) | ~1-3KB |
-| `data_get_pine_labels` | Read text annotations + prices ("PDH 24550", "Bias Long") | ~2-5KB |
-| `data_get_pine_tables` | Read data tables (session stats, analytics dashboards) | ~1-4KB |
-| `data_get_pine_boxes` | Read price zones / ranges as {high, low} pairs | ~1-2KB |
+### Tool reference (78 tools)
 
-**Always use `study_filter`** to target a specific indicator: `study_filter: "Profiler"`.
+**Chart reading.** `chart_get_state` (~500B) is the first call — symbol, timeframe, indicator names and ids. Then `data_get_study_values` for current RSI/MACD/BB/EMA readings (~500B), `quote_get` for latest price and volume (~200B), and `data_get_ohlcv` for bars — **pass `summary: true`** (500B) unless you really want 100 bars (8KB).
 
-### Chart Control
+**Custom indicator data.** Reads the drawing calls of any visible Pine indicator: `data_get_pine_lines` (price levels, ~1–3KB), `data_get_pine_labels` (text + price, ~2–5KB), `data_get_pine_tables` (dashboards, ~1–4KB), `data_get_pine_boxes` (zones, ~1–2KB).
+
+**Chart control.**
 
 | Tool | What it does |
 |------|-------------|
 | `chart_set_symbol` | Change ticker (BTCUSD, AAPL, ES1!, NYMEX:CL1!) |
 | `chart_set_timeframe` | Change resolution (1, 5, 15, 60, D, W, M) |
 | `chart_set_type` | Change style (Candles, HeikinAshi, Line, Area, Renko) |
-| `chart_manage_indicator` | Add/remove indicators. **Use full names**: "Relative Strength Index" not "RSI" |
+| `chart_manage_indicator` | Add/remove indicators. **Use full names**: "Relative Strength Index", not "RSI" |
 | `chart_scroll_to_date` | Jump to a date (ISO: "2025-01-15") |
-| `chart_set_visible_range` | Zoom to exact range (unix timestamps) |
+| `chart_set_visible_range` / `chart_get_visible_range` | Zoom to an exact range (unix timestamps) |
 | `symbol_info` / `symbol_search` | Symbol metadata and search |
 | `indicator_set_inputs` / `indicator_toggle_visibility` | Change indicator settings, show/hide |
+| `pane_list` / `pane_set_layout` / `pane_focus` / `pane_set_symbol` | Grids: `s`, `2h`, `2v`, `2x2`, `4`, `6`, `8`, and a symbol per pane |
+| `tab_list` / `tab_new` / `tab_close` / `tab_switch` | Chart tabs |
+| `layout_list` / `layout_switch` | Saved layouts |
 
-### Multi-Pane Layouts
+**Pine Script**, in workflow order: `pine_set_source` → `pine_smart_compile` → `pine_get_errors` → `pine_get_console` (your `log.info()` output) → `pine_save`. Also `pine_get_source` (**can be 200KB+ for a complex script**), `pine_new`, `pine_open`, `pine_list_scripts`, `pine_analyze` (offline static analysis) and `pine_check` (server-side compile check, no chart needed).
 
-| Tool | What it does |
-|------|-------------|
-| `pane_list` | List all panes with symbols and active state |
-| `pane_set_layout` | Change grid: `s`, `2h`, `2v`, `2x2`, `4`, `6`, `8` |
-| `pane_focus` | Focus a specific pane by index |
-| `pane_set_symbol` | Set symbol on any pane |
+**Replay**: `replay_start` at a date, `replay_step` a bar, `replay_autoplay` at a set speed, `replay_trade` to buy/sell/close, `replay_status` for position and P&L, `replay_stop` back to realtime.
 
-### Tab Management
+**Drawing, alerts, automation**: `draw_shape` (horizontal_line, trend_line, rectangle, text), `draw_list` / `draw_get_properties` / `draw_remove_one` / `draw_clear`, `alert_create` / `alert_list` / `alert_delete`, `capture_screenshot` (regions: full, chart, strategy_tester), `batch_run` (one action across many symbols or timeframes), `watchlist_get` / `watchlist_add`, `ui_open_panel` / `ui_click` / `ui_evaluate` and friends, and `tv_launch` / `tv_health_check` / `tv_discover` / `tv_ui_state`.
 
-| Tool | What it does |
-|------|-------------|
-| `tab_list` | List open chart tabs |
-| `tab_new` / `tab_close` | Open/close tabs |
-| `tab_switch` | Switch to a tab by index |
+## Limitations
 
-### Pine Script Development
+What it does not do, by design or by nature:
 
-| Tool | Step |
-|------|------|
-| `pine_set_source` | 1. Inject code into editor |
-| `pine_smart_compile` | 2. Compile with auto-detection + error check |
-| `pine_get_errors` | 3. Read compilation errors if any |
-| `pine_get_console` | 4. Read log.info() output |
-| `pine_save` | 5. Save to TradingView cloud |
-| `pine_get_source` | Read current script (**warning: can be 200KB+ for complex scripts**) |
-| `pine_new` | Create blank indicator/strategy/library |
-| `pine_open` / `pine_list_scripts` | Open or list saved scripts |
-| `pine_analyze` | Offline static analysis (no chart needed) |
-| `pine_check` | Server-side compile check (no chart needed) |
+- **No real trades.** Chart interaction only. `replay_trade` moves positions inside TradingView's replay simulator; there is no broker connection anywhere in the tree.
+- **No TradingView account or server access.** It cannot work without a valid subscription and the Desktop app installed and running; it bypasses no paywall and stores, transmits or redistributes no market data.
+- **Brittle by construction.** It drives undocumented internal Electron APIs. A TradingView update can break any tool without notice, and `tv_discover` exists precisely to tell you which API paths still resolve.
+- **Desktop only.** No web TradingView, no mobile, no headless use — a real app window has to be open with the debug port enabled.
+- **Windows Store build needs a loopback exemption** before CDP can connect at all; that is what `launch-tv.ps1` sets up.
+- **UI automation is coordinate- and selector-driven**, so it is the first thing to break after a TradingView redesign.
+- The end-to-end test suite only runs against a live chart, so a fresh clone can verify static analysis and CLI routing but not the CDP layer.
 
-### Replay Mode
-
-| Tool | Step |
-|------|------|
-| `replay_start` | Enter replay at a date |
-| `replay_step` | Advance one bar |
-| `replay_autoplay` | Auto-advance (set speed in ms) |
-| `replay_trade` | Buy/sell/close positions |
-| `replay_status` | Check position, P&L, date |
-| `replay_stop` | Return to realtime |
-
-### Drawing, Alerts, UI Automation
-
-| Tool | What it does |
-|------|-------------|
-| `draw_shape` | Draw horizontal_line, trend_line, rectangle, text |
-| `draw_list` / `draw_remove_one` / `draw_clear` | Manage drawings |
-| `alert_create` / `alert_list` / `alert_delete` | Manage price alerts |
-| `capture_screenshot` | Screenshot (regions: full, chart, strategy_tester) |
-| `batch_run` | Run action across multiple symbols/timeframes |
-| `watchlist_get` / `watchlist_add` | Read/modify watchlist |
-| `layout_list` / `layout_switch` | Manage saved layouts |
-| `ui_open_panel` / `ui_click` / `ui_evaluate` | UI automation |
-| `tv_launch` / `tv_health_check` / `tv_discover` | Connection management |
-
-## Context Management
-
-Tools return compact output by default to minimize context usage. For a typical "analyze my chart" workflow, total context is ~5-10KB instead of ~80KB.
-
-| Feature | How it saves context |
-|---------|---------------------|
-| Pine lines | Returns deduplicated price levels only, not every line object |
-| Pine labels | Capped at 50 per study, text+price only |
-| Pine tables | Pre-formatted row strings, no cell metadata |
-| Pine boxes | Deduplicated {high, low} zones only |
-| OHLCV summary mode | Stats + last 5 bars instead of all bars |
-| Indicator inputs | Encrypted/encoded blobs auto-filtered |
-| `verbose: true` | Pass on any pine tool to get raw data with IDs/colors when needed |
-| `study_filter` | Target one indicator instead of scanning all |
-
-## Finding TradingView on Your System
-
-Launch scripts and `tv_launch` auto-detect TradingView. If auto-detection fails:
-
-| Platform | Common Locations |
-|----------|-----------------|
-| **Mac** | `/Applications/TradingView.app/Contents/MacOS/TradingView` |
-| **Windows** | `%LOCALAPPDATA%\TradingView\TradingView.exe`, `%PROGRAMFILES%\WindowsApps\TradingView*\TradingView.exe` |
-| **Linux** | `/opt/TradingView/tradingview`, `~/.local/share/TradingView/TradingView`, `/snap/tradingview/current/tradingview` |
-
-The key flag: `--remote-debugging-port=9222`
-
-## Testing
+## Development
 
 ```bash
-# Requires TradingView running with --remote-debugging-port=9222
-npm test
+npm run test:unit   # 29 tests, 5 suites — Pine static analysis + CLI routing, no chart needed
+npm test            # adds the E2E suite: needs TradingView running on port 9222
 ```
 
-29 tests covering: Pine Script static analysis, server-side compilation, and CLI routing.
+The E2E suite covers all tool modules against a live chart, so expect failures without one. See [CONTRIBUTING.md](CONTRIBUTING.md), [SETUP_GUIDE.md](SETUP_GUIDE.md) for a longer install walkthrough, and [SECURITY.md](SECURITY.md).
 
-## Architecture
+## Research context
 
-```
-Claude Code  ←→  MCP Server (stdio)  ←→  CDP (port 9222)  ←→  TradingView Desktop (Electron)
-```
+This project explores an open question: **how can LLM-based agents interact with professional trading interfaces to support human decision-making?** Specifically:
 
-- **Transport**: MCP over stdio (78 tools) + CLI (`tv` command, 30 commands with 66 subcommands)
-- **Connection**: Chrome DevTools Protocol on localhost:9222
-- **Streaming**: Poll-and-diff loop with deduplication, JSONL output to stdout
-- **No dependencies** beyond `@modelcontextprotocol/sdk` and `chrome-remote-interface`
+- How structured tool APIs (MCP) can bridge LLMs and stateful desktop financial applications
+- What latency, context and reliability constraints emerge when an agent operates on live chart data
+- How agents handle ambiguous financial UI state — interpreting Pine Script output, reading indicator tables
+- Whether natural language is an effective interface for chart navigation and Pine development
+- The failure modes of LLM agents in real-time data environments
+
+This is not a trading bot. It is an interface layer that makes a trading application legible to an agent, so human-AI collaboration in financial workflows can be studied. Open questions, findings and related work are in [RESEARCH.md](RESEARCH.md).
 
 ## Attributions
 
-This project is not affiliated with, endorsed by, or associated with:
-- **TradingView Inc.** — TradingView is a trademark of TradingView Inc.
-- **Anthropic** — Claude and Claude Code are trademarks of Anthropic, PBC.
-
-This tool is an independent MCP server that connects to Claude Code via the standard MCP protocol. It does not contain or modify any Anthropic software.
+Not affiliated with, endorsed by or associated with **TradingView Inc.** (TradingView is their trademark) or **Anthropic, PBC.** (Claude and Claude Code are theirs). This is an independent MCP server that connects to Claude Code over the standard MCP protocol; it contains and modifies no Anthropic software. The MCP server and CLI build on the earlier work in [tradesdontlie/tradingview-mcp](https://github.com/tradesdontlie/tradingview-mcp).
 
 ## Disclaimer
 
-This project is provided **for personal, educational, and research purposes only**.
+For **personal, educational and research purposes only.** It uses the Chrome DevTools Protocol, a standard debugging interface built into Chromium-based applications; it reverse engineers no proprietary TradingView protocol, connects to none of their servers and bypasses no access control, and the debug port must be enabled by you.
 
-**How this tool works:** This tool uses the Chrome DevTools Protocol (CDP), a standard debugging interface built into all Chromium-based applications by Google. It does not reverse engineer any proprietary TradingView protocol, connect to TradingView's servers, or bypass any access controls. The debug port must be explicitly enabled by the user via a standard Chromium command-line flag (`--remote-debugging-port=9222`).
+By using this software you accept that:
 
-By using this software, you acknowledge and agree that:
+1. **You are solely responsible** for complying with [TradingView's Terms of Use](https://www.tradingview.com/policies/) and all applicable law.
+2. Those terms **restrict automated data collection, scraping and non-display usage.** This tool interacts with the Desktop app programmatically, which may conflict with them.
+3. **You assume all risk** — account bans, suspensions, legal action or any other consequence. The authors are not responsible.
+4. It **must not be used** to redistribute, resell or commercially exploit TradingView's market data; to circumvent access controls or subscription restrictions; for automated trading or algorithmic decision-making on extracted data; to violate Pine Script authors' intellectual property; or to connect to TradingView's own infrastructure.
+5. Streaming monitors your local Desktop instance only.
+6. Market data remains subject to exchange and data-provider licensing. Do not redistribute, store or commercially exploit it.
+7. Internal, undocumented interfaces can change or break at any time.
 
-1. **You are solely responsible** for ensuring your use of this tool complies with [TradingView's Terms of Use](https://www.tradingview.com/policies/) and all applicable laws.
-2. TradingView's Terms of Use **restrict automated data collection, scraping, and non-display usage** of their platform and data. This tool uses Chrome DevTools Protocol to programmatically interact with the TradingView Desktop app, which may conflict with those terms.
-3. **You assume all risk** associated with using this tool. The authors are not responsible for any account bans, suspensions, legal actions, or other consequences resulting from its use.
-4. This tool **must not be used** for, including but not limited to:
-   - Redistributing, reselling, or commercially exploiting TradingView's market data
-   - Circumventing TradingView's access controls or subscription restrictions
-   - Performing automated trading or algorithmic decision-making using extracted data
-   - Violating the intellectual property rights of Pine Script indicator authors
-   - Connecting to TradingView's servers or infrastructure (all access is via the locally running Desktop app)
-5. The streaming functionality monitors your locally running TradingView Desktop instance only. It does not connect to TradingView's servers or extract data from TradingView's infrastructure.
-6. Market data accessed through this tool remains subject to exchange and data provider licensing terms. **Do not redistribute, store, or commercially exploit any data obtained through this tool.**
-7. This tool accesses internal, undocumented TradingView application interfaces that may change or break at any time without notice.
-
-**Use at your own risk.** If you are unsure whether your intended use complies with TradingView's terms, do not use this tool.
+Nothing here is financial advice. **Use at your own risk** — if you are unsure whether your intended use complies with TradingView's terms, do not use this tool.
 
 ## License
 
-MIT — see [LICENSE](LICENSE) for details.
-
-The MIT license applies to the source code of this project only. It does not grant any rights to TradingView's software, data, trademarks, or intellectual property.
+MIT — see [LICENSE](LICENSE). The licence covers this project's source only; it grants no rights to TradingView's software, data, trademarks or intellectual property.
