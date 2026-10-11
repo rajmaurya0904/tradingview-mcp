@@ -223,6 +223,17 @@ This project explores an open question: **how can LLM-based agents interact with
 
 This is not a trading bot. It is an interface layer that makes a trading application legible to an agent, so human-AI collaboration in financial workflows can be studied. Open questions, findings and related work are in [RESEARCH.md](RESEARCH.md).
 
+## Architecture
+
+```
+Claude Code  <->  MCP Server (stdio)  <->  CDP (port 9222)  <->  TradingView Desktop (Electron)
+```
+
+- **Transport**: MCP over stdio (78 tools) plus the `tv` CLI (28 commands, 69 subcommands)
+- **Connection**: Chrome DevTools Protocol on localhost:9222
+- **Streaming**: poll-and-diff loop with deduplication, JSONL to stdout
+- **Dependencies**: just `@modelcontextprotocol/sdk` and `chrome-remote-interface`
+
 ## Attributions
 
 Not affiliated with, endorsed by or associated with **TradingView Inc.** (TradingView is their trademark) or **Anthropic, PBC.** (Claude and Claude Code are theirs). This is an independent MCP server that connects to Claude Code over the standard MCP protocol; it contains and modifies no Anthropic software. The MCP server and CLI build on the earlier work in [tradesdontlie/tradingview-mcp](https://github.com/tradesdontlie/tradingview-mcp).
